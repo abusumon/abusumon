@@ -86,7 +86,7 @@ footer button:focus-visible{outline:2px solid var(--acc)}
 </style>
 <nav class="tabs" aria-label="Sections"><div id="tabs" style="display:contents"></div><span class="ink" id="ink"></span><button type="button" id="themeBtn" class="theme">Dark mode</button></nav>
 <div class="body"><div id="secs"></div>
-<footer><span id="foot"></span><span class="draft">Draft, not published</span><button type="button" id="editLink">Edit page</button></footer></div>
+<footer><span id="foot"></span><span class="draft">Draft, not published</span></footer></div>
 </main>
 
 <style>
@@ -120,14 +120,23 @@ body.hasdraft.ed .draft{display:inline-block}
   <strong>Editing</strong>
   <button type="button" id="bUndo">Undo</button>
   <button type="button" id="bAddSec">Add section</button>
-  <button type="button" id="bExport">Download updated page</button>
+  <button type="button" id="bPub" style="background:#1f7a3d;border-color:#3fa564">Publish to live site</button>
+  <button type="button" id="bExport">Download page</button>
   <button type="button" id="bJson">Copy data</button>
   <button type="button" id="bImport">Paste data</button>
   <button type="button" id="bReset">Discard draft</button>
+  <button type="button" id="bForget">Forget GitHub key</button>
   <button type="button" id="bDone">Done</button>
   <span class="msg" id="msg">Click any dashed text to change it. Changes save in this browser.</span>
 </div>
 <div class="dlg" id="dlg"><div><p id="dlgT"></p><textarea id="dlgX" spellcheck="false"></textarea><div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end"><button type="button" class="ebtn" id="dlgOk">OK</button><button type="button" class="ebtn x" id="dlgNo">Close</button></div></div></div>
+<div class="dlg" id="tok"><div>
+<p><strong>Connect this browser to your GitHub repo</strong></p>
+<p>Publishing needs a GitHub key that can change this one repository. It is kept only in this browser and sent only to GitHub.</p>
+<p>1. Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a><br>2. Repository access: <b>Only select repositories</b> → <b id="tokRepo"></b><br>3. Permissions → Repository → <b>Contents: Read and write</b><br>4. Generate, copy, and paste it here.</p>
+<input type="password" id="tokIn" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key" style="width:100%;font:16px ui-monospace,monospace;padding:8px;border:1px solid var(--rule);border-radius:4px;background:var(--panel);color:var(--ink)">
+<p id="tokErr" style="color:#b3261e;margin:8px 0 0"></p>
+<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end"><button type="button" class="ebtn" id="tokOk">Save and publish</button><button type="button" class="ebtn x" id="tokNo">Cancel</button></div></div></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
 
 <!-- All page content lives here. Change it with "Edit page" at the bottom, or by hand. -->
@@ -298,8 +307,8 @@ function save(m){try{localStorage.setItem(KEY,JSON.stringify(D));document.body.c
 function change(fn,m){snap();fn();save(m);render()}
 
 function setEdit(on){editing=on;document.body.classList.toggle('ed',on);render();if(on)$('#msg').textContent='Click any dashed text to change it. Changes save in this browser.'}
-$('#editLink').onclick=()=>setEdit(true);
-$('#bDone').onclick=()=>setEdit(false);
+$('#bDone').onclick=()=>{setEdit(false);if(location.hash==='#edit')history.replaceState(null,'',location.pathname)};
+addEventListener('hashchange',()=>{if(location.hash==='#edit'&&!editing)setEdit(true)});
 document.body.classList.add('anim');
 if(location.hash==='#edit')setEdit(true);else render();
 
@@ -327,6 +336,39 @@ $('#bReset').onclick=()=>{const r=$('#bReset');if(!r.dataset.sure){r.dataset.sur
 $('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const W=600,H=Math.round(img.height*W/img.width),c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0,W,H);change(()=>D.profile.photo=c.toDataURL('image/jpeg',.85),'New photo set.');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f);e.target.value=''};
 
 const pageHtml=()=>SRC.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/,(m,a,z)=>a+'\n'+JSON.stringify(D,null,1).replace(/</g,'\\u003c')+'\n'+z).replace(/<body class="[^"]*"/,'<body').replace(/<html([^>]*) class="dark"/,'<html$1');
+// publish: write the updated page straight to the GitHub repo that serves this site
+const TKEY='sumon-gh-key';
+function target(){const h=location.hostname,m=h.match(/^([\w-]+)\.github\.io$/i);if(D.site.repo)return{repo:D.site.repo,branch:D.site.branch||'main'};
+  if(!m)return null;const seg=location.pathname.split('/')[1]||'';return{repo:m[1]+'/'+(seg&&!seg.includes('.')?seg:m[1]+'.github.io'),branch:D.site.branch||'main'}}
+const b64=str=>{const u=new TextEncoder().encode(str);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+async function publish(tokenIn){const tg=target();if(!tg){$('#msg').textContent='Publishing works on your live site only. Open it there and add #edit.';return}
+  let key=tokenIn;try{key=key||localStorage.getItem(TKEY)}catch(e){}
+  if(!key){$('#tokRepo').textContent=tg.repo;$('#tokErr').textContent='';$('#tokIn').value='';$('#tok').classList.add('on');$('#tokIn').focus();return}
+  const api=`https://api.github.com/repos/${tg.repo}/contents/index.html`,hd={Authorization:'Bearer '+key,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  $('#bPub').disabled=true;$('#msg').textContent='Publishing…';
+  try{for(let attempt=0;attempt<2;attempt++){
+      const g=await fetch(api+'?ref='+encodeURIComponent(tg.branch),{headers:hd,cache:'no-store'});
+      if(g.status===401||g.status===403||g.status===404)throw{auth:true,st:g.status};
+      const sha=(await g.json()).sha;
+      const pu=await fetch(api,{method:'PUT',headers:{...hd,'Content-Type':'application/json'},body:JSON.stringify({message:'Update profile from edit mode',content:b64(pageHtml()),sha,branch:tg.branch})});
+      if(pu.status===409)continue;
+      if(pu.status===401||pu.status===403||pu.status===404)throw{auth:true,st:pu.status};
+      if(!pu.ok)throw{st:pu.status};
+      if(tokenIn)try{localStorage.setItem(TKEY,tokenIn)}catch(e){}
+      $('#tok').classList.remove('on');
+      try{localStorage.removeItem(KEY)}catch(e){}document.body.classList.remove('hasdraft');
+      $('#msg').textContent='Published. Everyone sees it in about a minute.';return}
+    throw{st:409}}
+  catch(err){if(err&&err.auth){try{localStorage.removeItem(TKEY)}catch(e){}
+      if($('#tok').classList.contains('on'))$('#tokErr').textContent='GitHub refused this key ('+err.st+'). Check that it can read and write Contents of '+tg.repo+'.';
+      else{$('#msg').textContent='GitHub key no longer works. Enter a new one.';publish()}}
+    else $('#msg').textContent='Could not publish'+(err&&err.st?' (GitHub error '+err.st+')':', check your connection')+'. Your draft is still saved here.'}
+  finally{$('#bPub').disabled=false}}
+$('#bPub').onclick=()=>publish();
+$('#tokOk').onclick=()=>{const v=$('#tokIn').value.trim();if(!v){$('#tokErr').textContent='Paste the key first.';return}publish(v)};
+$('#tokIn').onkeydown=e=>{if(e.key==='Enter')$('#tokOk').click()};
+$('#tokNo').onclick=()=>$('#tok').classList.remove('on');
+$('#bForget').onclick=()=>{try{localStorage.removeItem(TKEY)}catch(e){}$('#msg').textContent='GitHub key removed from this browser.'};
 function dlg(title,text,ok){$('#dlgT').textContent=title;$('#dlgX').value=text;$('#dlg').classList.add('on');$('#dlgOk').style.display=ok?'':'none';$('#dlgOk').onclick=ok}
 $('#dlgNo').onclick=()=>$('#dlg').classList.remove('on');
 $('#bExport').onclick=()=>{const html=pageHtml();try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='index.html';document.body.append(a);a.click();a.remove();$('#msg').textContent='Downloaded index.html. Upload it to your repo to publish.'}catch(err){}
