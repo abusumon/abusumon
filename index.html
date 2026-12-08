@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abu Bakkar Siddik Sumon</title>
 <meta name="claude:search" content="A personal academic profile page: a grey profile card with a portrait that overlaps its corner, name, position, icon links, and address and contact columns, followed by a tab bar and sections for biography, research interests, projects, publications, experience, honours and links. An edit mode lets the owner change the photo and its backdrop and add, edit, reorder or remove any entry in the browser, then export the updated page.">
+<script>try{if(localStorage.getItem("sumon-theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -13,8 +14,8 @@
    PICTURE: the portrait, on a backdrop colour the owner can change.
    COLOUR and TYPE: white ground, light grey panel, near-black type, one blue for links; Barlow.
    LAYOUT: profile card, tab bar, then sections in an indented reading column. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#111418);--ink:light-dark(#111,#e9eaec);--mut:light-dark(#575757,#a3a8b0);--panel:light-dark(#f4f4f4,#1b2026);--rule:light-dark(#cfcfcf,#2f363e);--acc:light-dark(#1d4f91,#86b4f0)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#fff,#111418);--ink:light-dark(#111,#e9eaec);--mut:light-dark(#575757,#a3a8b0);--panel:light-dark(#f4f4f4,#1b2026);--rule:light-dark(#cfcfcf,#2f363e);--acc:light-dark(#1d4f91,#86b4f0)}
+html.dark{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
 a{color:var(--acc)}h1,h2,h3{line-height:1.15;margin:0}
@@ -58,6 +59,8 @@ html{scroll-padding-top:70px;scroll-behavior:smooth}
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);margin-top:44px;display:flex;gap:4px 26px;overflow-x:auto;padding:0 0 0 0}
 nav.tabs a{flex:none;padding:12px 0 10px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:700;border-bottom:3px solid transparent;margin:0 12px}
 nav.tabs a:first-child{margin-left:12px}
+.theme{flex:none;margin:6px 12px 6px auto;font:inherit;font-size:15px;font-weight:600;min-height:38px;padding:0 14px;border:1px solid var(--rule);border-radius:4px;background:var(--panel);color:var(--ink);cursor:pointer}
+.theme:hover{border-color:var(--ink)}.theme:focus-visible{outline:2px solid var(--acc)}
 nav.tabs a.on,nav.tabs a:hover,nav.tabs a:focus-visible{border-color:var(--ink);outline:none}
 .body{padding-left:clamp(0px,calc((100% - 820px) / 2 - 60px),300px)}
 .sec{padding:52px 0 6px;max-width:820px}
@@ -71,7 +74,7 @@ footer{color:var(--mut);font-size:14px;padding:40px 0 50px;display:flex;justify-
 footer button{all:unset;cursor:pointer;color:var(--mut);text-decoration:underline}
 footer button:focus-visible{outline:2px solid var(--acc)}
 </style>
-<nav class="tabs" id="tabs" aria-label="Sections"></nav>
+<nav class="tabs" aria-label="Sections"><div id="tabs" style="display:contents"></div><button type="button" id="themeBtn" class="theme">Dark mode</button></nav>
 <div class="body"><div id="secs"></div>
 <footer><span id="foot"></span><span class="draft">Draft, not published</span><button type="button" id="editLink">Edit page</button></footer></div>
 </main>
@@ -255,6 +258,11 @@ function render(){
 function spy(){const tabs=[...document.querySelectorAll('#tabs a')],secs=[...document.querySelectorAll('.sec')];let on=0;
   secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<120)on=i});tabs.forEach((a,i)=>a.classList.toggle('on',i===on))}
 addEventListener('scroll',spy,{passive:true});
+// light by default; dark only when the visitor presses the button
+const tb=$('#themeBtn'),root=document.documentElement;
+const showTheme=()=>{const d=root.classList.contains('dark');tb.textContent=d?'Light mode':'Dark mode';tb.setAttribute('aria-pressed',d)};
+tb.onclick=()=>{root.classList.toggle('dark');try{localStorage.setItem('sumon-theme',root.classList.contains('dark')?'dark':'light')}catch(e){}showTheme()};
+showTheme();
 
 const NEW={'profile.social':()=>({kind:'web',url:''}),'profile.address':()=>'','profile.contact':()=>({kind:'web',value:'',url:''}),'sections':()=>({title:'New section',items:[]})};
 const newItem=()=>({title:'',sub:'',text:'',url:'',linkLabel:''});
@@ -290,7 +298,7 @@ $('#bReset').onclick=()=>{const r=$('#bReset');if(!r.dataset.sure){r.dataset.sur
 // new photo, shrunk to 600px wide so the page stays light
 $('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const W=600,H=Math.round(img.height*W/img.width),c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0,W,H);change(()=>D.profile.photo=c.toDataURL('image/jpeg',.85),'New photo set.');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f);e.target.value=''};
 
-const pageHtml=()=>SRC.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/,(m,a,z)=>a+'\n'+JSON.stringify(D,null,1).replace(/</g,'\\u003c')+'\n'+z).replace(/<body class="[^"]*"/,'<body');
+const pageHtml=()=>SRC.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/,(m,a,z)=>a+'\n'+JSON.stringify(D,null,1).replace(/</g,'\\u003c')+'\n'+z).replace(/<body class="[^"]*"/,'<body').replace(/<html([^>]*) class="dark"/,'<html$1');
 function dlg(title,text,ok){$('#dlgT').textContent=title;$('#dlgX').value=text;$('#dlg').classList.add('on');$('#dlgOk').style.display=ok?'':'none';$('#dlgOk').onclick=ok}
 $('#dlgNo').onclick=()=>$('#dlg').classList.remove('on');
 $('#bExport').onclick=()=>{const html=pageHtml();try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='index.html';document.body.append(a);a.click();a.remove();$('#msg').textContent='Downloaded index.html. Upload it to your repo to publish.'}catch(err){}
